@@ -99,6 +99,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .gbar i.f{background:var(--acc)}
 .prog{height:6px;background:var(--pan2);border-radius:3px;overflow:hidden;margin-top:6px}
 .prog i{display:block;height:100%;background:var(--blu)}
+.reg{border-color:#2f5d8a;background:#111b27}
+.shr{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:8px}
+.shr button{min-height:46px;border-radius:9px;background:var(--pan2);border:2px solid var(--line);font-family:var(--hd);font-weight:800;font-size:18px}
+.shr button.on{border-color:var(--blu);background:#10283d}
 .tag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;background:#2a2510;color:var(--acc)}
 .tag.r{background:#2b1212;color:#ff9b9b}.tag.g{background:#11261a;color:#7fe0a8}
 </style>
@@ -331,7 +335,7 @@ const M=v=>(v<0?'−':'')+Math.abs(v).toFixed(1)+' M€';
 const f1=v=>(v>0?'+':'')+(Math.round(v*10)/10).toString().replace('.',',');
 
 let W=null,R=null,Q=null,SE=null,ED=null;
-function save(){if(!W||!W.started)return;W.savedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(W))}catch(e){}cloudSave();}
+function save(){if(!W||!W.started)return;W.se=SE;W.savedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(W))}catch(e){}cloudSave();}
 function load(){
   let l=null,c=null;try{const s=localStorage.getItem(KEY);l=s?JSON.parse(s):null}catch(e){}if(l&&l.v!==3)l=null;
   try{if(cloud.data&&cloud.data.json)c=JSON.parse(cloud.data.json)}catch(e){}if(c&&c.v!==3)c=null;
@@ -344,9 +348,8 @@ function cloudInit(){
   try{
     if(typeof firebase==='undefined'||typeof FIREBASE_CONFIG==='undefined'||!FIREBASE_CONFIG||String(FIREBASE_CONFIG.apiKey).includes('PEGA'))return;
     firebase.initializeApp(FIREBASE_CONFIG);cloud.auth=firebase.auth();cloud.db=firebase.firestore();cloud.on=true;
-    cloud.auth.getRedirectResult().catch(()=>{});
     cloud.auth.onAuthStateChanged(async u=>{
-      cloud.user=u;cloud.uid=u?u.uid:null;cloud.ready=false;cloud.data=null;
+      cloud.user=u;cloud.uid=u?u.uid:null;cloud.ready=false;cloud.data=null;cloud.err=false;
       if(u){try{const snap=await cdoc().get();if(snap.exists)cloud.data=snap.data();cloud.ready=true;}catch(e){cloud.err=true;}}
       if(onStart)renderStart();
     });
@@ -436,7 +439,7 @@ function startGame(){
   const lo=t.tier==='f'?74:64,hi=t.tier==='f'?84:76;
   u.staff={ing:staff('ing',lo,hi),mec:staff('mec',lo,hi),est:staff('est',lo,hi),ojo:staff('ojo',lo-4,hi-4)};
   W.cal=makeCal(W.len);W.started=true;
-  seasonStartSetup();save();
+  seasonStartSetup();regSeason();save();
   sponsorPick();
 }
 function teamRank(){return aliveTeams().map(t=>{const rs=teamRiders(t.id);return {t,s:bavg(t)*.5+rs.reduce((a,r)=>a+r.ovr,0)/Math.max(1,rs.length)*.5};}).sort((a,b)=>b.s-a.s);}
@@ -454,7 +457,17 @@ function bestRes(r){const f=r.res.filter(x=>x>0);return f.length?Math.min(...f):
 
 /* =============================== CLICKS =============================== */
 const ACT={};
-ACT.login=()=>{const p=new firebase.auth.GoogleAuthProvider();cloud.auth.signInWithPopup(p).catch(e=>{if(String(e.code).includes('popup'))cloud.auth.signInWithRedirect(p);else modal({title:'No se pudo entrar',text:'Revisa que el dominio de la web esté autorizado en Firebase. ('+esc(e.code||'')+')',opts:[{t:'Vale',fn:()=>{}}]});});};
+ACT.login=()=>{
+  // Solo ventana emergente: la redirección falla en Safari/iPhone fuera del dominio de Firebase
+  const p=new firebase.auth.GoogleAuthProvider();
+  cloud.auth.signInWithPopup(p).catch(e=>{
+    const c=String(e.code||'');if(c.includes('cancelled-popup-request'))return;
+    const t=c.includes('popup-blocked')?'El navegador ha bloqueado la ventana de Google. Pulsa otra vez. Si sigue igual, en el iPhone ve a Ajustes → Apps → Safari y desactiva «Bloquear ventanas emergentes».'
+      :c.includes('popup-closed')?'La ventana de Google se cerró antes de terminar. Vuelve a intentarlo.'
+      :c.includes('unauthorized-domain')?'Falta autorizar «'+esc(location.hostname)+'» en Firebase: Authentication → Configuración → Dominios autorizados.'
+      :'Ha ocurrido un error: '+esc(c||e.message||'desconocido');
+    modal({title:'No se pudo entrar',text:t,opts:[{t:'Vale',fn:()=>{}}]});});
+};
 ACT.logout=()=>{cloud.auth.signOut();};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset.v,b);});
 const top=(right)=>`<div class="top"><div class="logo">EL <b>MURO</b></div><div class="tm">${right||''}</div></div>`;
@@ -472,17 +485,17 @@ function renderStart(){
   <div class="wrap" style="padding-top:4px">
     ${s?`<button class="btn" data-a="cont">Continuar · ${esc(s.teams[s.user.teamId].name)} · ${s.year}</button>`:''}
     <button class="btn ${s?'sec':''}" data-a="newg">Nueva partida</button>
-    ${cloud.on?(cloud.user?`<div class="k" style="margin-top:10px;text-align:center">☁️ Conectado como <b>${esc(cloud.user.displayName||cloud.user.email||'tu cuenta')}</b>. Tu partida se guarda en tu cuenta de Google.</div><button class="link" data-a="logout">Cerrar sesión</button>`:`<button class="btn sec" data-a="login">Entrar con Google</button><div class="k" style="margin-top:6px;text-align:center">Entra para guardar la partida en tu cuenta y jugar en cualquier dispositivo. Sin entrar, se guarda en este navegador.</div>`):'<div class="k" style="margin-top:10px;text-align:center">Guardado en este navegador.</div>'}
+    ${cloud.on?(cloud.user?`<div class="k" style="margin-top:10px;text-align:center">☁️ Conectado como <b>${esc(cloud.user.displayName||cloud.user.email||'tu cuenta')}</b>. ${cloud.ready?'Tu partida se guarda en tu cuenta de Google.':cloud.err?'<span class="neg">Pero no se puede acceder a la base de datos: revisa que Firestore esté creado y las reglas publicadas. De momento se guarda en este navegador.</span>':'Buscando tu partida…'}</div><button class="link" data-a="logout">Cerrar sesión</button>`:`<button class="btn sec" data-a="login">Entrar con Google</button><div class="k" style="margin-top:6px;text-align:center">Entra para guardar la partida en tu cuenta y jugar en cualquier dispositivo. Sin entrar, se guarda en este navegador.</div>`):'<div class="k" style="margin-top:10px;text-align:center">Guardado en este navegador.</div>'}
     <div class="row2" style="margin-top:4px">${s?'<button class="btn sec" data-a="exp">Copiar código de partida</button>':''}<button class="btn sec" data-a="imp" style="${s?'':'grid-column:1/-1'}">Cargar código</button></div>
     <div class="k" style="margin-top:14px">Parrilla real 2027 según los anuncios oficiales. La segunda plaza de Trackhouse, aún sin confirmar en la vida real, la ocupa Viñales. Valoraciones y estilos son estimaciones del juego y se pueden editar.</div>
   </div>`;
 }
-ACT.cont=()=>{W=load();onStart=false;goHub();};
+ACT.cont=()=>{W=load();SE=W.se||null;onStart=false;goHub();};
 ACT.exp=()=>{const s=load();if(!s)return;const code=enc(s);
   const done=ok=>modal({title:ok?'Código copiado':'Tu código de partida',text:(ok?'Guárdalo en una nota. ':'Cópialo y guárdalo en una nota. ')+'Con él puedes recuperar la partida en cualquier momento o pasársela a otro dispositivo.'+(ok?'':`<textarea class="inp" style="min-height:120px;font-size:12px;margin-top:8px" readonly onclick="this.select()">${esc(code)}</textarea>`),opts:[{t:'Vale',fn:renderStart}]});
   try{navigator.clipboard.writeText(code).then(()=>done(true),()=>done(false));}catch(e){done(false);}};
 ACT.imp=()=>{onStart=false;app.innerHTML=`${top('Cargar partida')}<div class="wrap"><div class="card"><h3>Pega tu código</h3><div class="k">El código que copiaste con «Copiar código de partida». Sustituye a la partida actual.</div><textarea id="impT" class="inp" style="min-height:160px;font-size:12px;padding:10px"></textarea><div id="impE" class="neg k"></div><button class="btn" data-a="impgo">Cargar</button><button class="link" data-a="home">Volver</button></div></div>`;};
-ACT.impgo=()=>{try{const w=dec(document.getElementById('impT').value);if(!w||w.v!==3||!w.teams)throw 0;W=w;W.started=true;save();onStart=false;goHub();}catch(e){document.getElementById('impE').textContent='Ese código no es válido.';}};
+ACT.impgo=()=>{try{const w=dec(document.getElementById('impT').value);if(!w||w.v!==3||!w.teams)throw 0;W=w;SE=W.se||null;W.started=true;save();onStart=false;goHub();}catch(e){document.getElementById('impE').textContent='Ese código no es válido.';}};
 ACT.newg=()=>{onStart=false;baseWorld();W.user.teamId='gre';W.user.rivalTeam='vr46';renderSetup();};
 ACT.home=()=>{W=null;renderStart();};
 
@@ -589,7 +602,7 @@ ACT.edrdel=v=>{delete W.riders[v];edTab='riders';renderEditor();};
 
 /* =============================== HUB =============================== */
 let hubTab='pil';
-function goHub(){R=null;if(W.over)return renderFired();if(W.race>=W.cal.length)return seasonEnd();renderHub();}
+function goHub(){R=null;if(!W.reg)regSeason();if(W.over)return renderFired();if(W.race>=W.cal.length)return seasonEnd();renderHub();}
 function renderHub(){
   const c=curC(),t=UT(),u=W.user,rs=teamRiders(t.id),ts=teamStand(),tp=ts.indexOf(t)+1,proj=projMoney();
   const inj=teamRiders(t.id).filter(r=>r.injured);
@@ -614,6 +627,7 @@ function renderHub(){
     <div class="card"><h3>Moto</h3>${bars(t)}
       <div class="k" style="margin-top:6px">${u.projects.length?u.projects.map(p=>`🔧 ${esc(p.n)} · ${p.left} GP`).join('<br>'):'Sin proyectos en marcha.'}</div>
       <button class="btn sec" data-a="shop">Taller</button></div>
+    ${regCard(false)}
     <div class="card"><h3>Staff</h3>${Object.keys(ROLES).map(k=>{const s=u.staff[k];return `<div class="prow"><span><span class="ovr s st">${s.r}</span> ${esc(s.n)} <span class="k">${ROLES[k].n}</span></span><span class="k">${staffSal(s)} M€</span></div>`}).join('')}</div>
     <div class="card"><h3>Mundial ${W.year}</h3>
       <div class="tabs">${[['pil','Pilotos'],['eq','Equipos'],['par','Parrilla'],['can','Cantera']].map(([k,n])=>`<button class="${hubTab===k?'on':''}" data-a="htab" data-v="${k}">${n}</button>`).join('')}</div>
@@ -649,7 +663,65 @@ function sponsorPick(){
 }
 
 /* =============================== TALLER =============================== */
-const slots=()=>UT().tier==='f'?3:2;
+/* ---- cambios de reglamento ---- */
+const REGS={
+  motor:{n:'Motores nuevos',i:'🏭',area:'motor',d:'Todos estrenan motor. Lo ganado en motor casi desaparece.',fx:'Sin efectos en carrera: lo que cambia es la moto.'},
+  aero:{n:'Menos aerodinámica',i:'🪽',area:'aero',d:'Se recortan los alerones. Lo ganado en aerodinámica casi desaparece.',fx:'Adelantar es más fácil.'},
+  elec:{n:'Electrónica única',i:'💻',area:'elec',d:'Centralita igual para todos. Lo ganado en electrónica casi desaparece.',fx:'La goma se gasta un 10% más.'},
+  tyre:{n:'Neumáticos nuevos',i:'🛞',area:'chasis',d:'Cambian las gomas y hay que rehacer el chasis. Lo ganado en chasis casi desaparece.',fx:'El blando aguanta más y el duro es más rápido.'},
+  cap:{n:'Límite de gasto',i:'💶',area:null,d:'Se recorta el presupuesto de desarrollo y se igualan todas las áreas.',fx:'Los equipos oficiales tienen un proyecto menos a la vez.'}};
+const fx=()=>W.regFx||'';
+const cOff=k=>k==='duro'&&fx()==='tyre'?.2:COMP[k].off;
+const cWear=k=>COMP[k].wear*(k==='blando'&&fx()==='tyre'?.82:1)*(fx()==='elec'?1.1:1);
+const prepB=p=>6*(1-Math.exp(-(p||0)/22));
+const regOn=()=>!!(W.reg&&W.reg.type&&W.year===W.reg.next-1);
+const share=()=>regOn()?(W.user.share||0):0;
+const regGap=()=>3+Math.floor(rnd()*3);
+function regSeason(){
+  if(!W.reg)W.reg={next:W.season===1&&W.race===0?W.year+regGap():W.year+2,type:null,prep:{}};
+  if(W.year===W.reg.next-1&&!W.reg.type&&W.race===0){
+    W.reg.type=pick(Object.keys(REGS).filter(k=>k!==W.regFx));W.reg.prep={};W.user.share=0;
+    const rk=teamRank();rk.forEach((x,i)=>{x.t.rs=clamp((i<3?.2:i<7?.4:.55)+(rnd()-.5)*.6,0,.9);});
+    return true;}
+  return false;
+}
+function applyReg(){
+  const g=REGS[W.reg.type],ts=aliveTeams(),ks=Object.keys(AREAS),rank=()=>ts.slice().sort((a,b)=>bavg(b)-bavg(a));
+  const before=rank().map(t=>t.id),mean={};for(const k of ks)mean[k]=ts.reduce((a,t)=>a+t[k],0)/ts.length;
+  const luck={};
+  for(const t of ts){const b=prepB(W.reg.prep[t.id]),ing=t.id===W.user.teamId?W.user.staff.ing.r:(t.ing||72);
+    luck[t.id]=gauss()*2+(ing-76)/20;
+    for(const k of ks){const main=k===g.area,keep=main?.05:.22,drop=main?4:g.area?1:2;
+      t[k]=clamp(mean[k]-drop+(t[k]-mean[k])*keep+b*(main?1:g.area?.35:.5)+luck[t.id]*(main?1:.4),60,97);}}
+  const after=rank().map(t=>t.id),mv=ts.map(t=>({t,d:before.indexOf(t.id)-after.indexOf(t.id)})).sort((a,b)=>b.d-a.d),out=[];
+  out.push(`${g.i} Entra en vigor el nuevo reglamento: ${g.n}. ${g.d} ${g.fx}`);
+  const up=mv[0],dn=mv[mv.length-1];
+  if(up.d>0)out.push(`📈 ${up.t.name} es quien mejor lo interpreta: sube ${up.d} puesto${up.d>1?'s':''} y ahora tiene la ${after.indexOf(up.t.id)+1}ª mejor moto.`);
+  if(dn.d<0)out.push(`📉 ${dn.t.name} se equivoca de camino: baja ${-dn.d} puesto${dn.d<-1?'s':''}, hasta la ${after.indexOf(dn.t.id)+1}ª moto.`);
+  const m=UT(),b0=before.indexOf(m.id)+1,a0=after.indexOf(m.id)+1;
+  out.push(`🔧 Tu moto: era la ${b0}ª de la parrilla y ahora es la ${a0}ª. ${prepB(W.reg.prep[m.id])>2.9?'La preparación ha dado sus frutos.':prepB(W.reg.prep[m.id])>1.2?'Llegabais a medio preparar.':'Llegabais casi sin preparar.'}`);
+  W.regFx=W.reg.type;W.reg={next:W.year+1+regGap(),type:null,prep:{}};
+  return out;
+}
+function shareBtns(){return `<div class="shr">${[0,25,50,75,100].map(v=>`<button class="${Math.round(share()*100)===v?'on':''}" data-a="share" data-v="${v}">${v}%</button>`).join('')}</div>`;}
+function regCard(full){
+  if(!regOn())return W.regFx&&!full?`<div class="card"><div class="k">📜 Reglamento actual: <b style="color:var(--ink)">${REGS[W.regFx].n}</b>. ${REGS[W.regFx].fx}</div></div>`:'';
+  const g=REGS[W.reg.type],s=share(),b=prepB(W.reg.prep[W.user.teamId]);
+  const ru=aliveTeams().filter(t=>t.id!==W.user.teamId&&t.rs>=.5).sort((a,b)=>b.rs-a.rs).slice(0,2).map(t=>esc(t.name));
+  return `<div class="card reg"><h3>${g.i} Reglamento ${W.reg.next}: ${g.n}</h3><div class="k" style="margin-top:4px">${g.d} ${g.fx}</div>
+    ${full?`<div style="margin-top:12px"><b>¿Cuánto desarrollo dedicas a ${W.reg.next}?</b></div>${shareBtns()}
+    <div class="k" style="margin-top:6px">${s===0?'Todo va a la moto de este año.':s===1?'Este año la moto no mejora: todo va a la nueva.':`De cada pieza que llegue, el ${100-s*100}% mejora la moto de este año y el ${s*100}% prepara la nueva.`} Puedes cambiarlo tras cada carrera.</div>`:`<div class="k" style="margin-top:6px">Dedicas el <b style="color:var(--ink)">${s*100}%</b> del desarrollo a ${W.reg.next}. Cámbialo en el taller.</div>`}
+    <div class="prog" style="margin-top:10px"><i style="width:${b/6*100}%"></i></div>
+    <div class="k" style="margin-top:4px">Preparado: ${g.area?`${f1(b)} en ${AREAS[g.area]} y ${f1(b*.35)} en el resto`:`${f1(b*.5)} en todas las áreas`} al empezar ${W.reg.next}. Las primeras inversiones son las que más rinden.</div>
+    ${full&&ru.length?`<div class="k" style="margin-top:6px">🗣️ Rumores: ${ru.join(' y ')} ya trabaja${ru.length>1?'n':''} a fondo en ${W.reg.next}.</div>`:''}</div>`;
+}
+ACT.share=v=>{W.user.share=+v/100;save();renderShop();};
+function regAnnounce(next){
+  const g=REGS[W.reg.type];
+  modal({title:`${g.i} Nuevo reglamento en ${W.reg.next}`,text:`<b>${g.n}.</b> ${g.d} ${g.fx}<br><br>La parrilla se igualará. Esta temporada decides cuánto desarrollo sacrificas para llegar preparado. ¿Con qué reparto empiezas? Podrás cambiarlo en el taller tras cada carrera.`,
+    opts:[['Todo a este año',0,'A por la temporada. Llegarás sin preparar.'],['25% a la moto nueva',.25,'Un poco de ventaja sin renunciar a mucho.'],['50% a la moto nueva',.5,'Mitad y mitad.'],['75% a la moto nueva',.75,'Este año casi no evolucionas.']].map(([t,v,d])=>({t,d,fn:()=>{W.user.share=v;save();next();}}))});
+}
+const slots=()=>(UT().tier==='f'?3:2)-(fx()==='cap'&&UT().tier==='f'?1:0);
 const dimf=v=>v<85?1:v<92?1-(v-85)*.06:Math.max(.15,.58-(v-92)*.06);
 const costMult=()=>1+Math.max(0,bavg(UT())-85)*.06;
 const concessions=()=>{const ts=teamStand();return ts.indexOf(UT())>=ts.length-3;};
@@ -657,7 +729,7 @@ let shopOffers=null,shopRace=-1,shopBack='hub';
 function genShop(){const c=(UT().tier==='f'?.9:1)*costMult();shopOffers=shuffle(PROJ.slice()).slice(0,4).map(p=>({...p,c:+(p.c*c).toFixed(1)}));shopRace=W.race+'/'+W.year;}
 ACT.shop=()=>{shopBack='hub';renderShop();};
 function projTime(p){const ing=W.user.staff.ing.r;let d=p.d;if(ing>=85)d--;if(concessions())d--;return Math.max(1,d);}
-function rangeTxt(p){const t=UT();return Object.keys(p.a).map(k=>{const f=p.a[k][1]>0?dimf(t[k]):1;return `${AREAS[k]} ${f1(p.a[k][0]*(p.a[k][0]>0?f:1))} a ${f1(p.a[k][1]*f)}${f<.95?' ⤵':''}`;}).join(' · ')||'Sin cambio de valores';}
+function rangeTxt(p){const t=UT();return Object.keys(p.a).map(k=>{const f=p.a[k][1]>0?dimf(t[k])*(1-share()):1;return `${AREAS[k]} ${f1(p.a[k][0]*(p.a[k][0]>0?f:1))} a ${f1(p.a[k][1]*f)}${p.a[k][1]>0&&dimf(t[k])<.95?' ⤵':''}`;}).join(' · ')||'Sin cambio de valores';}
 function renderShop(){
   if(!shopOffers||shopRace!==W.race+'/'+W.year)genShop();
   const u=W.user,t=UT(),free=slots()-u.projects.length,ing=u.staff.ing.r;
@@ -667,6 +739,7 @@ function renderShop(){
       <div class="k" style="margin-top:6px">${Object.keys(AREAS).map(k=>`<b>${AREAS[k]}:</b> ${AREA_D[k]}`).join('<br>')}</div></div>
     <div class="card"><div class="row2"><div><div class="k">Caja</div><div class="money ${u.money<0?'neg':''}">${M(u.money)}</div></div><div><div class="k">Previsión fin de año</div><div class="money ${projMoney()<0?'neg':'pos'}" style="font-size:24px">${M(projMoney())}</div></div></div>
       <div class="chips"><span>Ingeniero jefe ${ing}</span>${costMult()>1.02?`<span>Precios ×${costMult().toFixed(2).replace('.',',')} por nivel de moto</span>`:''}<span>Proyectos ${u.projects.length}/${slots()}</span>${concessions()?'<span class="tag g">Concesiones: −1 GP de plazo</span>':''}</div></div>
+    ${regCard(true)}
     ${u.projects.length?`<div class="card"><h3>En marcha</h3>${u.projects.map(p=>`<div style="margin-top:8px"><b>${esc(p.n)}</b> <span class="k">· llega en ${p.left} GP</span><div class="k">${rangeTxt(p)}${p.sd?' · '+p.sd:''}</div><div class="prog"><i style="width:${(1-p.left/p.tot)*100}%"></i></div></div>`).join('')}</div>`:''}
     <div class="card"><h3>Encargar pieza</h3><div class="k">${free>0?`Tienes ${free} hueco${free>1?'s':''} libre${free>1?'s':''}. El resultado sale dentro del rango; un buen ingeniero tira hacia arriba. ⤵ = el área ya está muy desarrollada y la pieza rinde menos.`:'Sin huecos libres: espera a que llegue alguna pieza.'}</div>
       ${shopOffers.map((p,i)=>`<button class="upg" data-a="buy" data-v="${i}" ${free<=0||p.bought?'disabled':''}><h3><span>${esc(p.n)}</span><span>${M(p.c)}</span></h3><p>${rangeTxt(p)}${p.sd?' · <b>'+p.sd+'</b>':''}<br>Plazo: ${projTime(p)} GP${p.bought?' · <b>encargada</b>':''}</p></button>`).join('')}
@@ -679,8 +752,9 @@ ACT.shopdone=()=>{if(shopBack==='hub')return renderHub();afterBetween();};
 function tickProjects(){
   const u=W.user,t=UT(),done=[];
   for(const p of u.projects){p.left--;if(p.left>0)continue;
-    const ing=u.staff.ing.r,lines=[];
-    for(const k of Object.keys(p.a)){const [a,b]=p.a[k];const q=Math.pow(rnd(),1.4-ing/100);let g=(a+(b-a)*q)*D().dev+(p.conc?.4:0);if(g>0)g*=dimf(t[k]);g=Math.round(g*10)/10;t[k]=clamp(t[k]+g,60,99);lines.push(`${AREAS[k]} ${f1(g)}`);}
+    const ing=u.staff.ing.r,lines=[],sh=share();let nx=0;
+    for(const k of Object.keys(p.a)){const [a,b]=p.a[k];const q=Math.pow(rnd(),1.4-ing/100);let g=(a+(b-a)*q)*D().dev+(p.conc?.4:0);if(g>0){nx+=g*sh;g*=dimf(t[k])*(1-sh);}g=Math.round(g*10)/10;t[k]=clamp(t[k]+g,60,99);if(g||!sh)lines.push(`${AREAS[k]} ${f1(g)}`);}
+    if(nx>0){const id=t.id,b0=prepB(W.reg.prep[id]);W.reg.prep[id]=(W.reg.prep[id]||0)+nx*12/W.cal.length;lines.push(`preparación ${W.reg.next} ${f1(Math.max(.1,prepB(W.reg.prep[id])-b0))}`);}
     if(p.side){if(p.side.wear)t.wear+=p.side.wear;if(p.side.relia)t.relia+=p.side.relia;if(p.side.start)t.start+=p.side.start;if(p.sd)lines.push(p.sd);}
     done.push(`🔧 Llega "${p.n}": ${lines.join(', ')||'sin cambios'}.`);}
   u.projects=u.projects.filter(p=>p.left>0);return done;
@@ -884,7 +958,7 @@ function crashRisk(e){
 }
 function computeLapBase(e,nl){
   let wp=(e.wear/100)**2*3.5;if(e.style==='clasificador')wp*=1.35;if(e.style==='gestor')wp*=.85;
-  let t=e.base+COMP[e.tyre].off+wp+e.damage+(e.mechMap?.45:0);
+  let t=e.base+cOff(e.tyre)+wp+e.damage+(e.mechMap?.45:0);
   t+=gauss()*(e.style==='seguro'?.14:e.style==='kamikaze'?.32:.22);
   if(nl===0){t+=gauss()*.5;if(e.style==='arrancador')t-=.6;if(e.card==='cohete')t-=1.6;t-=e.t.start*2;}
   if(e.tl>=3&&!e.tlDone){t+=2.5;e.tlDone=true;feed(`Long lap para ${e.short} por límites de pista.`,'bad');}
@@ -893,7 +967,7 @@ function computeLapBase(e,nl){
 function onLine(e,nl){
   if(nl>=LAPS){e.finished=true;e.finishT=R.t;e.dist=LAPS;if(!R.fin){R.fin=true;feed(`🏁 ¡Bandera a cuadros! Gana ${e.name}.`,e.ctrl?'ok':'');}return;}
   if(nl>0){
-    let wr=COMP[e.tyre].wear*R.c.abr*MODE[e.mode].wear*(CARDS[e.card].wear||1)*(1.1-e.t.elec/100*.2)*(1+e.t.wear);
+    let wr=cWear(e.tyre)*R.c.abr*MODE[e.mode].wear*(CARDS[e.card].wear||1)*(1.1-e.t.elec/100*.2)*(1+e.t.wear);
     if(e.style==='gestor')wr*=.82;
     if(e.tyre!=='lluvia'&&R.rain>.2)wr*=.6;if(e.tyre==='lluvia')wr*=1+3*(1-R.rain);
     e.wear=Math.min(100,e.wear+wr);
@@ -926,6 +1000,7 @@ function passProb(e,a){
   if(R.c.type==='frenada')p+=.03;
   if(e.style==='adelantador')p+=.08;if(a.style==='muro')p-=.1;
   if(e.card==='rebufo')p+=.12;if(a.card==='defensa')p-=.15;
+  if(fx()==='aero')p+=.05;
   return clamp(p,.03,.9);
 }
 function duel(e,a){
@@ -936,6 +1011,7 @@ function duel(e,a){
   let p=match?(strong?.18:.35):.78;
   if(match&&e.card==='cuchillo')p=.55;
   p+=(e.ovr-a.ovr)/120+(e.t.aero-a.t.aero)/250;if(e.card==='todonada')p+=.2;
+  if(fx()==='aero')p+=.05;
   const ok=rnd()<clamp(p,.05,.95);
   if(e.ctrl||a.ctrl){
     const zt=ZONES[e.zone].toUpperCase();
@@ -1180,6 +1256,8 @@ function endRace(){
     x.ing=x.ing??Math.round((x.tier==='f'?78:x.tier==='s'?68:66)+rnd()*9);
     let tot=(x.tier==='f'?.95:x.tier==='s'?.6:.8+(x.mom||0)*.2)*(.85+x.ing/400)*(.6+rnd()*.8)*(12/W.cal.length);
     if(ts.indexOf(x)>=ts.length-3)tot*=1.25;
+    if(fx()==='cap'&&x.tier==='f')tot*=.8;
+    if(regOn()){const q=x.rs??.4;W.reg.prep[x.id]=(W.reg.prep[x.id]||0)+tot*q*5;tot*=1-q;}
     const ks=Object.keys(AREAS),weak=ks.sort((a,b)=>x[a]-x[b])[0];
     const parts=rnd()<.5?[[weak,tot]]:[[pick(ks),tot*.6],[pick(ks),tot*.4]];
     for(const [k,g] of parts)x[k]=clamp(x[k]+Math.max(0,g)*dimf(x[k]),60,99);}}
@@ -1297,7 +1375,7 @@ function seSummary(){
     <button class="btn" data-a="senext">${W.over?'Decisión de la junta':'Invierno: evolución de pilotos'}</button>
   </div>`;
 }
-ACT.senext=()=>{if(W.over){SE=null;save();return renderFired();}SE.step++;seasonEnd();};
+ACT.senext=()=>{if(W.over){SE=null;save();return renderFired();}SE.step++;save();seasonEnd();};
 function renderFired(){app.innerHTML=`<div class="hero"><h1 style="font-size:40px">Despedido</h1><p>La junta de ${esc(UT().name)} ha perdido la confianza. ${W.hist.map(h=>h.year+': '+h.me).join(' · ')}</p></div><div class="wrap"><button class="btn" data-a="newgame">Nueva partida</button></div>`;}
 ACT.newgame=()=>{wipeSave();W=null;SE=null;renderStart();};
 function progress(r){
@@ -1340,13 +1418,14 @@ function seWorld(){
   if(!SE.world){
     const ev=[];
     for(const t of aliveTeams()){const tb=t.tier==='f'?1:t.gen?t.mom:0;for(const k of Object.keys(AREAS))t[k]=clamp(t[k]-1.5+gauss()*(t.gen?2.2:1.2)+tb,62,99);if(t.gen)t.mom=clamp(t.mom+gauss()*1.4,-3,4);}
+    let chg=false;if(regOn()){ev.push(...applyReg());chg=true;}
     for(const t of aliveTeams()){if(!t.gen||t.born===W.year+1||t.born===W.year||t.id===W.user.teamId)continue;
       const ts=teamStand(),rank=ts.indexOf(t);
       if(rank>=ts.length-2&&rnd()<.35){t.alive=false;teamRiders(t.id).forEach(r=>{r.team=null;r.contract=0;});ev.push(`💀 ${t.name} cierra por falta de presupuesto. Sus pilotos quedan libres.`);}
       else if(bavg(t)>=Math.max(...aliveTeams().filter(x=>!x.gen).map(bavg)))ev.push(`🚀 ${t.name} ya tiene la mejor moto de la parrilla. Nadie lo vio venir.`);}
     const gens=aliveTeams().filter(t=>t.gen).length;
-    if(gens<2&&rnd()<(W.season===1?.7:.35)){
-      const name=pick(NT_A)+' '+pick(NT_B),id='n'+W.year,avg=aliveTeams().reduce((a,t)=>a+bavg(t),0)/aliveTeams().length,b=avg-6+gauss()*2;
+    if(gens<2&&rnd()<(chg||W.season===1?.7:.35)){
+      const name=pick(NT_A)+' '+pick(NT_B),id='n'+W.year,avg=aliveTeams().reduce((a,t)=>a+bavg(t),0)/aliveTeams().length,b=avg-(chg?4:6)+gauss()*2;
       W.teams[id]={...mkTeam(id,name,name.slice(0,3).toUpperCase(),name.split(' ')[0]+' Motors',pick(NT_COL),'n',b+gauss(),b+gauss(),b+gauss(),b+gauss(),40),gen:true,mom:rnd()*3-.5,born:W.year+1};
       ev.push(`🆕 Nace ${name}, fabricante nuevo con moto propia. Empieza flojo (moto ${Math.round(b)}), pero nadie sabe hasta dónde puede llegar. Buscará pilotos en el mercado.`);
     }
@@ -1421,7 +1500,7 @@ ACT.newseason=()=>{
   for(const k in P)t[k]=clamp(t[k]+(P[k]>0?P[k]*dimf(t[k]):P[k]),60,99);
   for(const x of aliveTeams()){if(x.id===t.id)continue;const ph=pick(Object.values({a:{motor:2.5,aero:1,chasis:-1},b:{chasis:2.5,elec:1,motor:-1},c:{aero:2.5,chasis:1,elec:-1},d:{motor:.8,chasis:.8,aero:.8,elec:.8}}));for(const k in ph)x[k]=clamp(x[k]+(ph[k]>0?ph[k]*dimf(x[k]):ph[k]),60,99);}
   if(W.user.rivalTeam===t.id||!T(W.user.rivalTeam)?.alive)W.user.rivalTeam=aliveTeams().find(x=>x.id!==t.id).id;
-  W.year++;W.season++;SE=null;shopOffers=null;seasonStartSetup();save();sponsorPick();
+  W.year++;W.season++;SE=null;shopOffers=null;seasonStartSetup();const an=regSeason();save();if(an)regAnnounce(sponsorPick);else sponsorPick();
 };
 
 /* =============================== MODAL =============================== */
@@ -1435,7 +1514,7 @@ function modal(o,inRace){
 ACT.mopt=v=>{const o=modal.cur;if(!o)return;document.getElementById('modal').classList.remove('on');if(modal.inRace&&R){R.modal=false;lastTs=performance.now();}modal.cur=null;o.opts[+v].fn();};
 
 /* =============================== ARRANQUE =============================== */
-window.__elmuro={get W(){return W},get R(){return R},get Q(){return Q},ACT,step,doQuali};
+window.__elmuro={get W(){return W},get R(){return R},get Q(){return Q},get SE(){return SE},ACT,step,doQuali,regSeason,applyReg,prepB,goHub,endRace};
 const boot=d=>{if(d&&d.W&&d.W.v===3){W=d.W;try{localStorage.setItem(KEY,JSON.stringify(W))}catch(e){}}renderStart();cloudInit();};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 }
