@@ -260,14 +260,14 @@ const GRID=[
  ['MBD','Franco Morbidelli','🇮🇹',33,null,81,81,'seguro',2,0]
 ];
 const STYLES={
- clasificador:{n:'Clasificador',d:'Vuela a una vuelta. Con la goma gastada, se cae.'},
- arrancador:{n:'Arrancador',d:'Gana posiciones en la salida.'},
- adelantador:{n:'Adelantador',d:'Encuentra huecos donde no los hay.'},
- muro:{n:'Muro',d:'Casi imposible de pasar, aunque vaya más lento.'},
- gestor:{n:'Gestor',d:'Cuida la goma y es letal al final.'},
- seguro:{n:'Seguro',d:'Casi nunca se cae, pero no hace milagros.'},
- kamikaze:{n:'Kamikaze',d:'Rapidísimo y el que más se cae.'},
- agua:{n:'Rey del agua',d:'Otro piloto cuando llueve.'}
+ clasificador:{n:'Clasificador',d:'El mejor a una vuelta y vuela con la goma nueva. Con la goma gastada sufre algo más.'},
+ arrancador:{n:'Arrancador',d:'Sale como un misil: mucho más rápido el primer tercio de carrera.'},
+ adelantador:{n:'Adelantador',d:'Más rápido cuando tiene a alguien delante y gana más duelos que nadie.'},
+ muro:{n:'Muro',d:'Se crece con alguien detrás y es dificilísimo ganarle un duelo.'},
+ gestor:{n:'Gestor',d:'Gasta mucha menos goma y es letal al final.'},
+ seguro:{n:'Seguro',d:'Clava todas las vueltas y casi nunca se cae.'},
+ kamikaze:{n:'Kamikaze',d:'Rapidísimo siempre y peligroso en los duelos, pero es el que más se cae.'},
+ agua:{n:'Rey del agua',d:'Con lluvia no hay quien le siga. En seco cumple.'}
 };
 const CIRC=[
  ['Buriram','🇹🇭','rápido',.25,1.1],['Goiânia','🇧🇷','mixto',.4,1.0],['Austin','🇺🇸','técnico',.15,1.15],['Lusail','🇶🇦','rápido',.02,1.05],
@@ -767,10 +767,23 @@ function tickProjects(){
 }
 
 /* =============================== LIBRES Y CLASIFICACIÓN =============================== */
+/* Superpoder de cada estilo (s/vuelta). Equilibrados por simulación: puntos medios por carrera parecidos con el mismo piloto y la misma moto.
+   gestor: no usa esta tabla; su ventaja es que gasta un 18% menos de goma y le afecta un 15% menos. */
+const PW={"clasificador": 0.57, "arrancador": 1.35, "adelantador": 0.31, "muro": 0.265, "seguro": 0.2, "kamikaze": 0.44, "agua": 2.2, "seco": 0.13};
+function stylePace(e){
+  const s=e.style,d=e.dist;
+  if(s==='clasificador')return e.wear<50?-PW.clasificador:0;             // vuela con goma nueva
+  if(s==='adelantador')return e.gapA<1.2?-PW.adelantador:0;              // huele sangre: más rápido con alguien delante
+  if(s==='muro')return e.gapB<1.2?-PW.muro:0;                            // se crece con alguien detrás
+  if(s==='arrancador')return d<4?-PW.arrancador*(1-.2*Math.max(0,Math.floor(d))):0; // primer tercio de carrera
+  if(s==='seguro')return -PW.seguro;                                     // clava todas las vueltas
+  if(s==='agua')return -PW.seco*(1-R.rain);                               // en seco, correcto; lo suyo es la lluvia (liveDt)
+  if(s==='kamikaze')return -PW.kamikaze;                                 // rapidísimo siempre
+  return 0;
+}
 function effOf(r,c){
   const t=T(r.team),w=TYPE_W[c.type];let bike=0;for(const k in w)bike+=t[k]*w[k];
   let e=r.ovr*.6+bike*.4;
-  if(r.style==='seguro')e-=.6;if(r.style==='kamikaze')e+=.8;
   if(!isMine(r))e+=D().ai;
   e+=clamp(clamp(((r.morale??60)-50)/25,-1.2,1.2)+formV(r),-2,2);
   return e;
@@ -826,7 +839,7 @@ function chooseSub(inj){
 function doQuali(push){
   const c=Q.c,crashed=[],sd=setupDt();Q.sd=sd;
   const times=active().map(r=>{
-    let t=baseLapOf(r,c)+gauss()*.22-(r.style==='clasificador'?.25:0);
+    let t=baseLapOf(r,c)+gauss()*.22-(r.style==='clasificador'?.35:r.style==='kamikaze'?.1:0);
     if(Q.wetStart)t+=(r.style==='agua'?-.8:0)+gauss()*.3;
     if(isMine(r)){t+=sd;if(push){t-=.06;if(rnd()<.1){crashed.push(r.name);t+=99;}}else t+=.06;}else t+=Q.tsd[r.team]||0;
     return {r,t};
@@ -882,7 +895,7 @@ const CARDS={
   magica:{n:'Vuelta mágica',i:'✨',d:'−0,9 s/vuelta durante el turno. Destroza la goma.',mode:'atacar',sp:1,wear:1.6,k:'Ritmo fuerte'},
   remontada:{n:'Remontada final',i:'📈',d:'Turnos 5–6: −0,6 s/vuelta sin gastar apenas goma.',mode:'ritmo',sp:1,wear:.6,when:t=>t>=4,k:'Ritmo fuerte'},
   cuchillo:{n:'Cuchillo',i:'🗡️',d:'Ataque: aunque adivinen tu zona, pasas con un 55%.',mode:'atacar',sp:1,duel:'att',req:e=>e.gapA<1.3,rq:'A menos de 1,3 s del de delante',k:'Atacar'},
-  muralla:{n:'Muralla',i:'🧱',d:'Nadie te pasa este turno. Algo más lento.',mode:'ritmo',sp:1,k:'Defender'},
+  muralla:{n:'Muralla',i:'🧱',d:'Nadie te pasa este turno y además vas −0,25 s/vuelta.',mode:'ritmo',sp:1,k:'Defender'},
   todonada:{n:'Todo o nada',i:'🎲',d:'−1 s/vuelta y duelos +20%. Riesgo de caída triple.',mode:'atacar',sp:1,wear:1.4,k:'Ritmo fuerte'},
   sinerror:{n:'Sin errores',i:'🎯',d:'Ritmo fuerte sin ningún riesgo de caída.',mode:'ritmo',sp:1,k:'Ritmo'},
   baile:{n:'Bailar bajo la lluvia',i:'☔',d:'Con pista mojada: −1,2 s/vuelta.',mode:'ritmo',sp:1,when:()=>R.rain>.2,k:'Ritmo fuerte'}
@@ -946,11 +959,11 @@ function startRace(){
 const modeOf=e=>CARDS[e.card].mode;
 function liveDt(e){
   e.mode=modeOf(e);
-  let t=MODE[e.mode].dt;const w=R.rain,c=e.card;
+  let t=MODE[e.mode].dt+stylePace(e);const w=R.rain,c=e.card;
   if(e.tyre==='lluvia')t+=(1-w)*6;else t+=w*9;
-  if(w>.05){t-=(e.ovr-85)/100*2*w;if(e.style==='agua')t-=1.3*w;t-=(e.t.elec-85)/100*1.5*w;}
+  if(w>.05){t-=(e.ovr-85)/100*2*w;if(e.style==='agua')t-=PW.agua*w;t-=(e.t.elec-85)/100*1.5*w;}
   if(c==='rebufo'&&e.gapA<1)t-=.3;
-  if(c==='magica')t-=.45;if(c==='todonada')t-=.55;if(c==='remontada')t-=.6;if(c==='sinerror')t-=.45;if(c==='baile')t-=1.2*Math.min(1,w*1.5);if(c==='muralla')t+=.2;if(c==='defensa')t+=.08;
+  if(c==='magica')t-=.45;if(c==='todonada')t-=.55;if(c==='remontada')t-=.6;if(c==='sinerror')t-=.45;if(c==='baile')t-=1.2*Math.min(1,w*1.5);if(c==='muralla')t-=.25;if(c==='defensa')t+=.08;
   return t;
 }
 const curLap=e=>e.lapBase+liveDt(e);
@@ -958,15 +971,15 @@ function crashRisk(e){
   let p=.0025+(92-e.ovr)/100*.006+MODE[e.mode].risk;
   if(e.wear>70)p+=(e.wear-70)/30*.012;
   const w=R.rain;if(e.tyre!=='lluvia')p+=w*.16*(e.style==='agua'?.3:.5);else p+=w*.006;
-  if(e.style==='seguro')p*=.5;if(e.style==='kamikaze')p*=1.7;
+  if(e.style==='seguro')p*=.25;if(e.style==='kamikaze')p*=1.7;
   if(e.card==='todonada')p*=3;if(e.card==='sinerror')p=0;
   return Math.max(e.card==='sinerror'?0:.0005,p);
 }
 function computeLapBase(e,nl){
   let wp=(e.wear/100)**2*3.5;if(e.style==='clasificador')wp*=1.2;if(e.style==='gestor')wp*=.85;
   let t=e.base+cOff(e.tyre)+wp+e.damage+(e.mechMap?.45:0);
-  t+=gauss()*(e.style==='seguro'?.14:e.style==='kamikaze'?.32:.22);
-  if(nl===0){t+=gauss()*.5;if(e.style==='arrancador')t-=.6;if(e.card==='cohete')t-=1.6;t-=e.t.start*2;}
+  t+=gauss()*(e.style==='seguro'?.08:e.style==='kamikaze'?.32:.22);
+  if(nl===0){t+=gauss()*.5;if(e.card==='cohete')t-=1.2;t-=e.t.start*2;}
   if(e.tl>=3&&!e.tlDone){t+=2.5;e.tlDone=true;feed(`Long lap para ${e.short} por límites de pista.`,'bad');}
   return t;
 }
@@ -1004,7 +1017,7 @@ function passProb(e,a){
   let p=.28+(e.ovr-a.ovr)/200+clamp(curLap(a)-curLap(e),-1,1)*.25+(e.t.aero-a.t.aero)/250;
   if(e.mode==='atacar')p+=.06;if(a.mode==='conservar')p+=.05;
   if(R.c.type==='frenada')p+=.03;
-  if(e.style==='adelantador')p+=.08;if(a.style==='muro')p-=.1;
+  if(e.style==='adelantador')p+=.15;if(e.style==='arrancador'&&e.dist<4)p+=.1;if(a.style==='muro')p-=.18;
   if(e.card==='rebufo')p+=.12;if(a.card==='defensa')p-=.15;
   if(fx()==='aero')p+=.05;
   return clamp(p,.03,.9);
@@ -1018,6 +1031,7 @@ function duel(e,a){
   if(match&&e.card==='cuchillo')p=.55;
   p+=(e.ovr-a.ovr)/120+(e.t.aero-a.t.aero)/250;if(e.card==='todonada')p+=.2;
   if(fx()==='aero')p+=.05;
+  if(e.style==='adelantador')p+=.18;if(e.style==='kamikaze')p+=.08;if(a.style==='muro')p-=.2;
   const ok=rnd()<clamp(p,.05,.95);
   if(e.ctrl||a.ctrl){
     const zt=ZONES[e.zone].toUpperCase();
