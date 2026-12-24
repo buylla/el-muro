@@ -769,7 +769,7 @@ function tickProjects(){
 /* =============================== LIBRES Y CLASIFICACIÓN =============================== */
 /* Superpoder de cada estilo (s/vuelta). Equilibrados por simulación: puntos medios por carrera parecidos con el mismo piloto y la misma moto.
    gestor: no usa esta tabla; su ventaja es que gasta un 18% menos de goma y le afecta un 15% menos. */
-const PW={"clasificador": 0.57, "arrancador": 1.35, "adelantador": 0.31, "muro": 0.265, "seguro": 0.2, "kamikaze": 0.44, "agua": 2.2, "seco": 0.13};
+const PW={"clasificador": 0.57, "arrancador": 1.35, "adelantador": 0.34, "muro": 0.265, "seguro": 0.2, "kamikaze": 0.56, "agua": 2.2, "seco": 0.13};
 function stylePace(e){
   const s=e.style,d=e.dist;
   if(s==='clasificador')return e.wear<50?-PW.clasificador:0;             // vuela con goma nueva
@@ -891,10 +891,10 @@ const CARDS={
   defensa:{n:'Defender',i:'🛡️',d:'Cubres una zona. Si te atacan ahí, fallan.',mode:'ritmo',duel:'def',req:e=>e.gapB<1.3,rq:'Alguien a menos de 1,3 s detrás',k:'Defender'},
   presion:{n:'Presionar',i:'😤',d:'Fuerza errores del de delante. Gasta goma.',mode:'atacar',wear:1.2,req:e=>e.gapA<1,rq:'A menos de 1 s del de delante',k:'Presión'},
   // especiales (una por carrera, según estilo)
-  cohete:{n:'Salida cohete',i:'🚀',d:'Solo en el turno 1: arrancada brutal.',mode:'atacar',sp:1,when:t=>t===0,k:'Salida'},
+  cohete:{n:'Salida cohete',i:'🚀',d:'Solo en el turno 1: arrancada brutal. 4% de salida anticipada.',mode:'atacar',sp:1,when:t=>t===0,k:'Salida'},
   magica:{n:'Vuelta mágica',i:'✨',d:'−0,9 s/vuelta durante el turno. Destroza la goma.',mode:'atacar',sp:1,wear:1.6,k:'Ritmo fuerte'},
   remontada:{n:'Remontada final',i:'📈',d:'Turnos 5–6: −0,6 s/vuelta sin gastar apenas goma.',mode:'ritmo',sp:1,wear:.6,when:t=>t>=4,k:'Ritmo fuerte'},
-  cuchillo:{n:'Cuchillo',i:'🗡️',d:'Ataque: aunque adivinen tu zona, pasas con un 55%.',mode:'atacar',sp:1,duel:'att',req:e=>e.gapA<1.3,rq:'A menos de 1,3 s del de delante',k:'Atacar'},
+  cuchillo:{n:'Cuchillo',i:'🗡️',d:'Ataque: aunque adivinen tu zona, pasas con un 73%.',mode:'atacar',sp:1,duel:'att',req:e=>e.gapA<1.3,rq:'A menos de 1,3 s del de delante',k:'Atacar'},
   muralla:{n:'Muralla',i:'🧱',d:'Nadie te pasa este turno y además vas −0,25 s/vuelta.',mode:'ritmo',sp:1,k:'Defender'},
   todonada:{n:'Todo o nada',i:'🎲',d:'−1 s/vuelta y duelos +20%. Riesgo de caída triple.',mode:'atacar',sp:1,wear:1.4,k:'Ritmo fuerte'},
   sinerror:{n:'Sin errores',i:'🎯',d:'Ritmo fuerte sin ningún riesgo de caída.',mode:'ritmo',sp:1,k:'Ritmo'},
@@ -914,7 +914,7 @@ function drawHand(e){
   return h;
 }
 function aiCard(e){
-  const ag={kamikaze:.75,adelantador:.65,arrancador:.5,clasificador:.5,agua:.45,gestor:.35,seguro:.3,muro:.3}[e.style]+(R.turn>=4?.15:0);
+  const ag={kamikaze:.75,adelantador:.65,arrancador:.5,clasificador:.5,agua:.45,gestor:.35,seguro:.3,muro:.3}[e.style]+(R.turn>=4?.15:0)-R.rain*.2;
   e.inst=wpick(zw(DEFZ[e.style]));
   const sp=SPEC[e.style],spc=CARDS[sp];
   if(!e.spUsed&&(!spc.when||spc.when(R.turn))&&rnd()<(R.turn>=4?.45:.15)&&(!spc.req||spc.req(e))){e.spUsed=true;return {c:sp,zone:spc.duel==='att'?wpick(zw(ATTZ[e.style])):null};}
@@ -945,11 +945,11 @@ function startRace(){
     return {id,r,t,code:r.code,name:r.name,short:last(r.name),color:t.color,ctrl,rival:r.team===W.user.rivalTeam,style:r.style,ovr:r.ovr,
       base:baseLapOf(r,c)+(ctrl?Q.sd||0:(Q.tsd&&Q.tsd[r.team])||0),dist:-(i*.0028)-.0005,wear:0,tyre,card:'ritmo',zone:null,target:null,duelDone:false,spUsed:false,inst:'F',
       mode:'ritmo',lapBase:LAP_BASE,crashed:false,out:false,remount:0,finished:false,finishT:0,inPit:0,pitPending:null,crashAt:null,passCd:1+rnd()*2,
-      allowId:null,allowT:0,blockedT:0,damage:0,lastLine:-1,tl:0,mechMap:false,mechPush:false,gapA:99,gapB:99,grid:i+1,pressId:null,pit:ctrl?24-(mec-60)*.12:24,hand:[],sel:null,selZone:null};
+      allowId:null,allowT:0,blockedT:0,damage:0,lastLine:-1,tl:0,ll:0,pen:0,stew:0,mechMap:false,mechPush:false,gapA:99,gapB:99,grid:i+1,pressId:null,pit:ctrl?24-(mec-60)*.12:24,hand:[],sel:null,selZone:null};
   });
   const ctrl=entries.filter(e=>e.ctrl);ctrl.forEach((e,i)=>e.ci=i);
   const t=UT(),mechP=.13*(1.4-mec/100)*Math.max(.2,1+t.relia);
-  R={c,e:entries,ctrl,t:0,lap:1,speed:1,paused:false,modal:false,board:false,done:false,rain:Q.wetStart?.65:0,rainTarget:Q.wetStart?.65:0,rainLap:Q.rainLap,rainNext:Q.rainTarget,
+  R={c,inc:[],e:entries,ctrl,t:0,lap:1,speed:1,paused:false,modal:false,board:false,done:false,rain:Q.wetStart?.65:0,rainTarget:Q.wetStart?.65:0,rainLap:Q.rainLap,rainNext:Q.rainTarget,
      mechLap:rnd()<mechP?3+Math.floor(rnd()*7):null,mechWho:pick(ctrl).id,feed:[],order:entries.slice(),lastTower:0,fin:false,turn:0,lastTurnLap:0,needTurn:true};
   // gaps iniciales
   traffic(0);
@@ -967,10 +967,35 @@ function liveDt(e){
   return t;
 }
 const curLap=e=>e.lapBase+liveDt(e);
+/* Incidentes: probabilidades base (iguales para ti y para la IA) */
+const INC={rain:.02,fail:.009,duelFail:.06,pass:.004,duelPass:.03};
+const inc=t=>{if(R&&R.inc.length<12)R.inc.push('V'+R.lap+' · '+t);};
+/* sanción: long lap (2,8 s) si quedan vueltas; si no, +3 s en meta */
+function penal(e,why,n=1){
+  if(e.finished||e.out)return;
+  if(e.dist>=LAPS-1){e.pen+=3*n;feed(`⚖️ +${3*n} s para ${e.short}: ${why}.`,e.ctrl?'bad':'');}
+  else{e.ll+=n;feed(`⚖️ ${n>1?'Doble long lap':'Long lap'} para ${e.short}: ${why}.`,e.ctrl?'bad':'');}
+  inc(`⚖️ ${e.short}, sancionado: ${why}`);
+}
+/* toque: e ataca, a es atacado. Devuelve true si ha habido toque */
+function touch(e,a,base,passed){
+  if(a.crashed||a.finished||e.crashed)return false;
+  const p=base*(e.style==='kamikaze'?1.8:e.style==='seguro'?.35:1)*(e.card==='sinerror'?.3:1)*(1+R.rain*.8)*(e.dist<1?1.6:1);
+  if(rnd()>=p)return false;
+  const me=e.ctrl||a.ctrl,x=rnd(),lose=(q,lo,hi)=>{q.dist-=(lo+rnd()*(hi-lo))/LAP_BASE;};
+  if(x<.6){lose(a,.3,.9);lose(e,passed?.05:.4,passed?.3:1);
+    let dm='';if(rnd()<.25){const v=rnd()<.5?e:a;v.damage+=.15;v.lapBase+=.15;dm=` ${v.short} sigue con la moto tocada.`;}
+    if(me)feed(`💢 ¡Toque entre ${e.short} y ${a.short}!${dm}`,'bad');inc(`💢 Toque entre ${e.short} y ${a.short}`);
+    if(passed){if(e.ctrl&&!a.ctrl&&!e.stew&&e.dist<LAPS-.2){e.stew=1;queuePrompt('stew',{p:e,a});}else if(rnd()<.35)penal(e,`maniobra agresiva sobre ${a.short}`);}
+  }else if(x<.82){inc(`💥 ${e.short} tira a ${a.short}`);if(me)feed(`💢 ${e.short} se lleva por delante a ${a.short}.`,'bad');crash(a);lose(e,.5,1.2);if(rnd()<.75)penal(e,`provocar la caída de ${a.short}`);}
+  else if(x<.95){inc(`💥 ${e.short} se cae al tocar a ${a.short}`);if(me)feed(`💢 ${e.short} toca a ${a.short} y se va al suelo.`,'bad');lose(a,.3,.8);crash(e);}
+  else{inc(`💥 ${e.short} y ${a.short}, al suelo los dos`);feed(`💢 ¡${e.short} y ${a.short} se van juntos al suelo!`,me?'bad':'');crash(a);crash(e);}
+  return true;
+}
 function crashRisk(e){
   let p=.0025+(92-e.ovr)/100*.006+MODE[e.mode].risk;
   if(e.wear>70)p+=(e.wear-70)/30*.012;
-  const w=R.rain;if(e.tyre!=='lluvia')p+=w*.16*(e.style==='agua'?.3:.5);else p+=w*.006;
+  const w=R.rain;if(e.tyre!=='lluvia')p+=w*.16*(e.style==='agua'?.3:.5);else if(w>.05)p+=w*INC.rain*(e.mode==='atacar'?1.6:e.mode==='conservar'?.5:1)*(e.style==='agua'?.4:1);
   if(e.style==='seguro')p*=.25;if(e.style==='kamikaze')p*=1.7;
   if(e.card==='todonada')p*=3;if(e.card==='sinerror')p=0;
   return Math.max(e.card==='sinerror'?0:.0005,p);
@@ -980,11 +1005,11 @@ function computeLapBase(e,nl){
   let t=e.base+cOff(e.tyre)+wp+e.damage+(e.mechMap?.45:0);
   t+=gauss()*(e.style==='seguro'?.08:e.style==='kamikaze'?.32:.22);
   if(nl===0){t+=gauss()*.5;if(e.card==='cohete')t-=1.2;t-=e.t.start*2;}
-  if(e.tl>=3&&!e.tlDone){t+=2.5;e.tlDone=true;feed(`Long lap para ${e.short} por límites de pista.`,'bad');}
+  if(e.ll>0){e.ll--;t+=2.8;if(e.ctrl)feed(`↩️ ${e.short} cumple la long lap.`,'bad');}
   return t;
 }
 function onLine(e,nl){
-  if(nl>=LAPS){e.finished=true;e.finishT=R.t;e.dist=LAPS;if(!R.fin){R.fin=true;feed(`🏁 ¡Bandera a cuadros! Gana ${e.name}.`,e.ctrl?'ok':'');}return;}
+  if(nl>=LAPS){if(e.ll>0){e.pen+=3*e.ll;e.ll=0;}e.finished=true;e.finishT=R.t+e.pen;e.dist=LAPS;if(!R.fin){R.fin=true;feed(e.pen?`🏁 ${e.name} cruza primero, pero tiene +${e.pen} s de sanción.`:`🏁 ¡Bandera a cuadros! ${e.name} cruza primero.`,e.ctrl?'ok':'');}else if(e.ctrl&&e.pen)feed(`⚖️ A ${e.short} se le suman ${e.pen} s.`,'bad');return;}
   if(nl>0){
     let wr=cWear(e.tyre)*R.c.abr*MODE[e.mode].wear*(CARDS[e.card].wear||1)*(1.1-e.t.elec/100*.2)*(1+e.t.wear);
     if(e.style==='gestor')wr*=.82;
@@ -995,10 +1020,11 @@ function onLine(e,nl){
   if(!e.ctrl&&left>1){if(e.tyre!=='lluvia'&&R.rain>.38&&rnd()<.7)pit='lluvia';else if(e.tyre==='lluvia'&&R.rain<.25&&rnd()<.55)pit='medio';}
   if(pit){e.inPit=e.pit;e.tyre=pit;e.wear=0;e.pitPending=null;e.dist=nl;if(e.ctrl)feed(`${e.short} entra en boxes: moto con ${COMP[pit].n} (${e.pit.toFixed(1)} s).`,'rd');}
   e.mode=modeOf(e);
+  if(nl===0&&rnd()<(e.card==='cohete'?.04:.008))penal(e,'salida anticipada',2);
+  if(e.mode==='atacar'&&nl>0&&e.tl<3&&rnd()<(e.style==='kamikaze'?.12:.06)){e.tl++;if(e.tl>=3)penal(e,'límites de pista');else if(e.ctrl)feed(`${e.short}: aviso por límites de pista (${e.tl}/3).`,'bad');}
   e.lapBase=computeLapBase(e,nl);
   e.crashAt=rnd()<crashRisk(e)?nl+.1+rnd()*.85:null;
   if(e.ctrl){
-    if(e.mode==='atacar'&&nl>0&&rnd()<(e.style==='kamikaze'?.12:.06)&&e.tl<3){e.tl++;feed(`${e.short}: aviso por límites de pista (${e.tl}/3).`,'bad');}
     if(left===1&&e.ci===0)feed('¡Última vuelta!','rd');
     if(R.mechLap!=null&&nl===R.mechLap&&e.id===R.mechWho&&!e.mechDone){e.mechDone=true;queuePrompt('mech',e);}
     if(e.mechPush&&rnd()<.12){e.crashed=true;e.out=true;e.mechPush=false;feed(`💥 Se rompe el motor de ${e.short}. Abandono.`,'bad');}
@@ -1051,12 +1077,13 @@ function traffic(dt){
       if(e.allowId===a.id&&e.allowT>0)continue;
       if(a.card==='muralla'){e.dist=lim;continue;}
       if(CARDS[e.card].duel==='att'&&!e.duelDone&&e.target===a.id&&e.zone){
-        if(duel(e,a)){e.dist=a.dist+MIN_GAP*.6;e.allowId=a.id;e.allowT=2.5;a.passCd=30;onPass(e,a);continue;}
-        e.dist=lim-.3/LAP_BASE;e.passCd=24;continue;
+        if(duel(e,a)){e.dist=a.dist+MIN_GAP*.6;e.allowId=a.id;e.allowT=2.5;a.passCd=30;onPass(e,a);touch(e,a,INC.duelPass,true);continue;}
+        e.dist=lim-.3/LAP_BASE;e.passCd=24;touch(e,a,INC.duelFail,false);continue;
       }
       if(e.passCd<=0){
         e.passCd=11+rnd()*6;
-        if(rnd()<passProb(e,a)){e.dist=a.dist+MIN_GAP*.6;e.allowId=a.id;e.allowT=2.5;onPass(e,a);continue;}
+        if(rnd()<passProb(e,a)){e.dist=a.dist+MIN_GAP*.6;e.allowId=a.id;e.allowT=2.5;onPass(e,a);touch(e,a,INC.pass,true);continue;}
+        if(touch(e,a,INC.fail,false))continue;
         if(rnd()<(.003+(e.mode==='atacar'?.005:0))*(e.style==='kamikaze'?1.6:e.style==='seguro'?.5:1)){crash(e);continue;}
       }
       e.dist=lim;e.blockedT+=dt;
@@ -1111,6 +1138,11 @@ function showPrompt(type,x){
   if(type==='crash'){const p=x;return modal({title:`¡Caída de ${p.short}!`,alert:true,text:`${esc(p.name)} está bien y corre hacia la moto.`,opts:[
     {t:'Levantar la moto',d:'Pierde ~35 s y la moto va tocada. A veces no arranca.',fn:()=>{if(rnd()<.25){p.out=true;feed(`La moto de ${p.short} no arranca.`,'bad');}else{p.remount=35;p.damage+=.7;feed(`${p.short} vuelve a pista.`,'rd');}}},
     {t:'Retirarse',d:'Cero puntos, cero riesgos.',fn:()=>{p.out=true;feed(`Abandono de ${p.short}.`,'bad');}}]},true);}
+  if(type==='stew'){const {p,a}=x;const near=!a.out&&!a.crashed&&!p.crashed&&Math.abs(p.dist-a.dist)*LAP_BASE<2;
+    if(!near){if(!p.crashed&&!p.out&&rnd()<.35)penal(p,`maniobra agresiva sobre ${a.short}`);return;}
+    return modal({title:'⚖️ Maniobra investigada',text:`${esc(p.short)} ha tocado a ${esc(a.short)} al adelantarle. Los comisarios la están revisando.`,opts:[
+    {t:'Devolver la posición',d:`Dejas pasar a ${a.short} y se olvida el asunto.`,fn:()=>{p.dist=Math.min(p.dist,a.dist-MIN_GAP*1.5);p.passCd=35;feed(`${p.short} devuelve la posición a ${a.short}.`,'rd');}},
+    {t:'Seguir como si nada',d:'50% de que te caiga una long lap (2,8 s, o +3 s en meta si es la última vuelta).',fn:()=>{if(rnd()<.5)penal(p,`maniobra agresiva sobre ${a.short}`);else feed(`Los comisarios no ven nada raro en la maniobra de ${p.short}.`,'ok');}}]},true);}
   if(type==='mech'){const p=x;return modal({title:`⚠ Problema en la moto de ${p.short}`,alert:true,text:'Telemetría: pérdida de potencia intermitente.',opts:[
     {t:'Mapa conservador',d:'≈0,45 s más lento por vuelta, pero llega.',fn:()=>{p.mechMap=true;}},
     {t:'Seguir a tope',d:'12% por vuelta de que reviente.',fn:()=>{p.mechPush=true;}}]},true);}
@@ -1147,7 +1179,7 @@ function oppLine(p,o,dir){
 function renderBoard(){
   const b=document.getElementById('board');const t=R.turn;
   const est=W.user.staff.est.r;
-  b.innerHTML=`<div class="bwrap"><div class="bhd"><div><div class="k">Turno ${t+1} de 6</div><h2>Vueltas ${t*2+1}–${t*2+2}</h2></div><div class="k" style="text-align:right">Estratega ${est}<br>${est<60?'no lee a los rivales':est<75?'lee al de delante':est<85?'lee delante y detrás':'lee también las zonas'}</div></div>
+  b.innerHTML=`<div class="bwrap"><div class="bhd"><div><div class="k">Turno ${t+1} de 6</div><h2>Vueltas ${t*2+1}–${t*2+2}</h2>${R.rain>.15?`<div class="k" style="color:var(--blu)">💧 Pista mojada: más caídas. <b>Gestionar goma</b> es lo más seguro y las cartas de ataque, lo más arriesgado.</div>`:''}</div><div class="k" style="text-align:right">Estratega ${est}<br>${est<60?'no lee a los rivales':est<75?'lee al de delante':est<85?'lee delante y detrás':'lee también las zonas'}</div></div>
     ${R.ctrl.map(p=>{const idx=R.order.indexOf(p),a=R.order[idx-1],bk=R.order[idx+1];
       if(p.out||p.finished)return `<div class="tb"><b>${esc(p.name)}</b> <span class="k">${p.out?'fuera de carrera':'ha terminado'}</span></div>`;
       const sel=CARDS[p.sel];
@@ -1258,7 +1290,7 @@ function endRace(){
     const o0=r.ovr;r.ovr=clamp(r.ovr+d,50,99);if(r.ovr>r.pot)r.pot=r.ovr;
     if(x.e.ctrl)devL.push(`${x.e.name}: media ${r.ovr.toFixed(1).replace('.',',')} <span class="${r.ovr-o0>=0?'pos':'neg'}">(${f1(r.ovr-o0)})</span>`);}
   const u=W.user,t=UT(),n=W.cal.length,mine=res.filter(x=>x.e.ctrl);
-  const L={c:R.c.name,flag:R.c.flag,top:res.slice(0,12).map(x=>({id:x.e.id,name:x.e.name,color:x.e.color,pos:x.pos,pts:x.pts,mine:x.e.ctrl})),out:res.filter(x=>!x.pos).map(x=>x.e.short),lines:[],
+  const L={c:R.c.name,flag:R.c.flag,top:res.slice(0,12).map(x=>({id:x.e.id,name:x.e.name,color:x.e.color,pos:x.pos,pts:x.pts,mine:x.e.ctrl})),out:res.filter(x=>!x.pos).map(x=>x.e.short),inc:R.inc.slice(0,8),lines:[],
     mine:mine.map(x=>({name:x.e.name,pos:x.pos,pts:x.pts,grid:x.e.grid}))};
   L.lines.push(...devL);
   const pts=mine.reduce((a,x)=>a+x.pts,0),pods=mine.filter(x=>x.pos&&x.pos<=3).length;
@@ -1304,6 +1336,7 @@ function renderPost(){
       <div class="prow"><span><b>Neto</b></span><b class="${L.money.net<0?'neg':'pos'}">${L.money.net<0?'':'+'}${M(L.money.net)}</b></div><div class="k">Caja: ${M(W.user.money)}</div></div>
     <div class="card"><h3>Clasificación</h3><table class="tbl">${L.top.map(x=>`<tr class="${x.mine?'me':''}"><td class="n">${x.pos||'—'}</td><td><span class="dot" style="background:${x.color}"></span>${esc(x.name)}</td><td class="r">${x.pts?'+'+x.pts:''}</td></tr>`).join('')}</table>
       ${L.out.length?`<div class="k" style="margin-top:6px">Abandonos: ${L.out.map(esc).join(', ')}</div>`:''}</div>
+    ${L.inc&&L.inc.length?`<div class="card"><h3>Incidentes</h3>${L.inc.map(t=>`<div class="k" style="margin-top:4px">${esc(t)}</div>`).join('')}</div>`:''}
     <button class="btn" data-a="topost">Al taller</button>
   </div>`;
 }
